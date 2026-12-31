@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Realistic Nouka Game — রিয়েলিস্টিক নৌকা | Kausar Mia</title>
+<meta name="description" content="A realistic-looking browser 3D boat game on a golden-hour Bangladeshi river. PBR textures, volumetric light, water reflection, procedural instancing and Gerstner waves. By Kausar Mia.">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#1a120b;font-family:system-ui,'Segoe UI',Roboto,'Noto Sans Bengali',sans-serif;color:#fff}
+  #game{position:fixed;inset:0}
+  canvas{display:block}
+  .panel{background:rgba(20,12,6,.55);backdrop-filter:blur(8px);border:1px solid rgba(255,190,110,.35);border-radius:14px}
+  #hud{position:fixed;top:12px;left:12px;padding:10px 14px;font-size:14px;line-height:1.55;z-index:5;min-width:190px}
+  #hud b{color:#ffcf87}
+  #barWrap{height:8px;background:rgba(255,255,255,.18);border-radius:99px;margin-top:6px;overflow:hidden}
+  #bar{height:100%;width:0%;background:linear-gradient(90deg,#ffb347,#ffe29a);border-radius:99px;transition:width .3s}
+  #topBtns{position:fixed;top:12px;right:12px;display:flex;gap:8px;z-index:6}
+  button{cursor:pointer;border:1px solid rgba(255,190,110,.5);background:rgba(40,22,8,.75);color:#ffe9c4;padding:9px 14px;border-radius:11px;font-size:14px;font-weight:600}
+  button:hover{background:rgba(90,50,14,.85)}
+  #msg{position:fixed;top:18%;left:50%;transform:translateX(-50%);font-size:clamp(18px,3.4vw,30px);font-weight:800;text-shadow:0 2px 14px #000;z-index:5;opacity:0;transition:opacity .4s;pointer-events:none;text-align:center}
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:10;background:radial-gradient(ellipse at 50% 65%,rgba(0,0,0,.05),rgba(10,5,2,.62));padding:16px}
+  .card{max-width:560px;width:100%;padding:28px 30px;text-align:center}
+  .card h1{font-size:clamp(26px,5vw,42px);line-height:1.15;color:#ffe2ae;text-shadow:0 2px 18px rgba(0,0,0,.6)}
+  .card h2{font-size:clamp(15px,2.6vw,19px);font-weight:600;color:#ffd9a0;margin:8px 0 14px}
+  .card p{font-size:15px;line-height:1.65;color:#fff3df}
+  .keys{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:16px 0}
+  .keys span{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-bottom-width:3px;border-radius:8px;padding:5px 10px;font-size:13px}
+  #startBtn,#againBtn{font-size:18px;padding:13px 34px;background:linear-gradient(180deg,#e8912d,#b95f0e);color:#fff;border:none;border-radius:13px;box-shadow:0 6px 24px rgba(232,145,45,.45)}
+  .tech{margin-top:16px;font-size:12px;color:#e8cfa8;line-height:1.7}
+  .hidden{display:none!important}
+  #touch{position:fixed;bottom:16px;left:0;right:0;display:none;justify-content:space-between;padding:0 16px;z-index:6;pointer-events:none}
+  #touch .grp{display:flex;gap:10px;pointer-events:auto}
+  #touch button{width:62px;height:62px;border-radius:50%;font-size:22px;padding:0;background:rgba(30,17,7,.6)}
+  @media (pointer:coarse){#touch{display:flex}#hud{min-width:150px;font-size:12px}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="game"></div>
+
+<div id="hud" class="panel">
+  <div>🚣 গতি / Speed: <b id="speed">0</b> km/h</div>
+  <div>⏱️ সময় / Time: <b id="time">0:00</b></div>
+  <div>🎯 চেকপয়েন্ট / Checkpoints: <b id="cp">0/5</b></div>
+  <div>⚓ ঘাট পর্যন্ত / To the ghat: <b id="dist">900</b> m</div>
+  <div id="barWrap"><div id="bar"></div></div>
+</div>
+
+<div id="topBtns">
+  <button id="soundBtn" title="Sound">🔊 Sound</button>
+  <button id="qualityBtn" title="Quality">✨ High</button>
+  <button id="restartBtn" title="Restart">↺ Restart</button>
+</div>
+
+<div id="msg"></div>
+
+<div id="touch">
+  <div class="grp"><button data-k="left">◀</button><button data-k="right">▶</button></div>
+  <div class="grp"><button data-k="down">▼</button><button data-k="up">▲</button></div>
+</div>
+
+<div id="startScreen" class="overlay">
+  <div class="card panel">
+    <h1>রিয়েলিস্টিক নৌকা</h1>
+    <h2>Realistic Nouka Game — সূর্যাস্তের নদীতে ঘাট পর্যন্ত যাও</h2>
+    <p>বৈঠা বেয়ে নদী পার হয়ে <b>ঘাটে</b> পৌঁছাও। পথে ৫টা চেকপয়েন্ট (কমলা বয়া) ছুঁয়ে যাও।<br>
+    Row your wooden nouka down a golden-hour river, pass 5 checkpoint buoys and reach the ghat.</p>
+    <div class="keys">
+      <span>W / ▲ — এগিয়ে যাও</span><span>S / ▼ — ধীরে / পেছনে</span>
+      <span>A D / ◀ ▶ — বাঁয়ে-ডানে</span><span>Mouse drag — চারদিকে তাকাও</span>
+      <span>Touch buttons — মোবাইলে</span>
+    </div>
+    <button id="startBtn">▶ খেলা শুরু করো / Start</button>
+    <div class="tech">PBR textures • Volumetric light • Water reflection • Procedural instancing (গ্রাম, গাছ, কাশফুল) • Gerstner waves • Ambient audio<br>Made by <b>Kausar Mia</b></div>
+  </div>
+</div>
+
+<div id="winScreen" class="overlay hidden">
+  <div class="card panel">
+    <h1>⚓ ঘাটে পৌঁছে গেছো!</h1>
+    <h2>You reached the ghat!</h2>
+    <p id="winStats"></p>
+    <div class="keys"><span>আবার খেলতে চাইলে নিচের বাটন চাপো</span></div>
+    <button id="againBtn">↺ আবার খেলো / Play again</button>
+    <div class="tech">Made by <b>Kausar Mia</b></div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ============ Renderer / Scene / Camera ============ */
+const container = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;   // filmic, realistic colour
+renderer.toneMappingExposure = 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0xe8a56b, 0.0038);        // warm haze = volumetric feel
+
+const camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 0.1, 900);
+camera.position.set(0, 6, 14);
+
+const SUN_DIR = new THREE.Vector3(-0.35, 0.22, -1).normalize();
+const sun = new THREE.DirectionalLight(0xffb36b, 3.2);
+sun.position.copy(SUN_DIR).multiplyScalar(180);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left=-70; sun.shadow.camera.right=70;
+sun.shadow.camera.top=70; sun.shadow.camera.bottom=-70;
+sun.shadow.camera.far=420; sun.shadow.bias=-0.0006;
+scene.add(sun); scene.add(sun.target);
+scene.add(new THREE.HemisphereLight(0xffd9b0, 0x2e4a3a, 0.85));
+const fill = new THREE.DirectionalLight(0x8fb7ff, 0.35);
+fill.position.set(60,40,80); scene.add(fill);
+
+/* Sky dome with sunset gradient + sun glow */
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(760, 32, 18),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite:false, fog:false,
+    uniforms:{ sunDir:{value:SUN_DIR} },
+    vertexShader:`varying vec3 vDir; void main(){ vDir=normalize(position);
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader:`varying vec3 vDir; uniform vec3 sunDir;
+      void main(){
+        float h = clamp(vDir.y, -0.08, 1.0);
+        vec3 horizon = vec3(1.0,0.62,0.34);
+        vec3 mid     = vec3(0.98,0.55,0.42);
+        vec3 zenith  = vec3(0.30,0.42,0.66);
+        vec3 col = mix(horizon, mid, smoothstep(0.0,0.18,h));
+        col = mix(col, zenith, smoothstep(0.15,0.65,h));
+        float s = max(dot(normalize(vDir), sunDir), 0.0);
+        col += vec3(1.0,0.55,0.22)*pow(s, 18.0)*0.55;   // warm halo
+        col += vec3(1.0,0.82,0.55)*pow(s, 350.0)*2.4;   // sun disc
+        gl_FragColor = vec4(col, 1.0);
+      }`
+  })
+);
+scene.add(sky);
+
+/* ============ Procedural PBR canvas textures ============ */
+function canvasTex(w,h,draw,repeatX=1,repeatY=1){
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  draw(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(repeatX,repeatY);
+  t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=4;
+  return t;
+}
+const rnd=(a,b)=>a+Math.random()*(b-a);
+
+function woodDraw(base, dark){ return (g,w,h)=>{
+  g.fillStyle=base; g.fillRect(0,0,w,h);
+  const rows=6;
+  for(let r=0;r<rows;r++){
+    const y=r*h/rows;
+    g.fillStyle=`rgba(${Math.random()*40|0},${Math.random()*22|0},0,${rnd(.05,.22)})`;
+    g.fillRect(0,y,w,h/rows);
+    for(let i=0;i<46;i++){ // grain
+      g.strokeStyle=`rgba(40,20,5,${rnd(.08,.3)})`; g.lineWidth=rnd(.6,1.8);
+      g.beginPath(); const gy=y+rnd(2,h/rows-2);
+      g.moveTo(0,gy); g.bezierCurveTo(w*.3,gy+rnd(-3,3),w*.7,gy+rnd(-3,3),w,gy); g.stroke();
+    }
+    g.fillStyle=dark; g.fillRect(0,y,w,2.5);
+    g.fillStyle='rgba(20,10,4,.8)';
+    g.beginPath(); g.arc(rnd(10,w-10),y+h/rows/2,rnd(2,4),0,7); g.fill();
+  }
+};}
+const woodTex   = canvasTex(512,512,woodDraw('#7a4e26','#3d2410'),2,2);
+const woodRough = canvasTex(256,256,(g,w,h)=>{ g.fillStyle='#b8b8b8';g.fillRect(0,0,w,h);
+  for(let i=0;i<2600;i++){const v=120+Math.random()*110|0;g.fillStyle=`rgb(${v},${v},${v})`;g.fillRect(Math.random()*w,Math.random()*h,rnd(2,14),1.4);} },2,2);
+woodRough.colorSpace=THREE.NoColorSpace;
+
+const thatchTex = canvasTex(512,512,(g,w,h)=>{
+  g.fillStyle='#8a6a33'; g.fillRect(0,0,w,h);
+  for(let i=0;i<5200;i++){
+    g.strokeStyle=`rgba(${140+Math.random()*90|0},${100+Math.random()*60|0},30,${rnd(.35,.85)})`;
+    g.lineWidth=rnd(.8,2); const x=Math.random()*w,y=Math.random()*h;
+    g.beginPath(); g.moveTo(x,y); g.lineTo(x+rnd(-6,6),y+rnd(18,46)); g.stroke();
+  }
+  for(let y=0;y<h;y+=64){ g.fillStyle='rgba(60,40,10,.45)'; g.fillRect(0,y,w,5); }
+},3,2);
+
+const tinTex = canvasTex(512,512,(g,w,h)=>{
+  g.fillStyle='#9aa3a6'; g.fillRect(0,0,w,h);
+  for(let x=0;x<w;x+=32){ const gr=g.createLinearGradient(x,0,x+32,0);
+    gr.addColorStop(0,'#6f787c'); gr.addColorStop(.5,'#c3cbce'); gr.addColorStop(1,'#6f787c');
+    g.fillStyle=gr; g.fillRect(x,0,32,h); }
+  for(let i=0;i<240;i++){ // rust
+    g.fillStyle=`rgba(${130+Math.random()*60|0},${60+Math.random()*30|0},20,${rnd(.12,.5)})`;
+    g.beginPath(); g.ellipse(Math.random()*w,Math.random()*h,rnd(3,26),rnd(2,12),rnd(0,3),0,7); g.fill();
+  }
+},3,2);
+
+const grassTex = canvasTex(512,512,(g,w,h)=>{
+  g.fillStyle='#4a6b2a'; g.fillRect(0,0,w,h);
+  for(let i=0;i<9000;i++){
+    g.strokeStyle=`rgba(${50+Math.random()*70|0},${100+Math.random()*80|0},30,${rnd(.4,.9)})`;
+    const x=Math.random()*w,y=Math.random()*h;
+    g.beginPath(); g.moveTo(x,y); g.lineTo(x+rnd(-3,3),y-rnd(4,11)); g.stroke();
+  }
+  for(let i=0;i<26;i++){ g.fillStyle=`rgba(110,85,45,${rnd(.15,.4)})`;
+    g.beginPath(); g.ellipse(Math.random()*w,Math.random()*h,rnd(14,60),rnd(8,26),rnd(0,3),0,7); g.fill(); }
+},26,90);
+
+const mudTex = canvasTex(256,256,(g,w,h)=>{
+  g.fillStyle='#5d4630'; g.fillRect(0,0,w,h);
+  for(let i=0;i<1600;i++){ g.fillStyle=`rgba(${70+Math.random()*60|0},${48+Math.random()*40|0},26,${rnd(.3,.8)})`;
+    g.beginPath(); g.ellipse(Math.random()*w,Math.random()*h,rnd(2,12),rnd(1,5),0,0,7); g.fill(); }
+},8,90);
+
+function leafTexture(){
+  return canvasTex(256,256,(g,w,h)=>{
+    g.clearRect(0,0,w,h);
+    g.strokeStyle='#3d5c1e'; g.lineWidth=5;
+    g.beginPath(); g.moveTo(6,h/2); g.quadraticCurveTo(w/2,h/2-26,w-4,h/2+8); g.stroke();
+    for(let i=0;i<44;i++){
+      const t=i/44, x=10+t*(w-20), y=h/2 - Math.sin(t*Math.PI)*20 + t*8, len=(1-t*.55)*86;
+      g.strokeStyle=`rgba(${44+Math.random()*36|0},${96+Math.random()*54|0},28,.95)`;
+      g.lineWidth=3.4;
+      g.beginPath(); g.moveTo(x,y); g.quadraticCurveTo(x+16,y-len*.6,x+30,y-len); g.stroke();
+      g.beginPath(); g.moveTo(x,y); g.quadraticCurveTo(x+16,y+len*.6,x+30,y+len); g.stroke();
+    }
+  });
+}
+function kashTexture(){
+  return canvasTex(128,256,(g,w,h)=>{
+    g.clearRect(0,0,w,h);
+    for(let s=0;s<7;s++){
+      const x=14+s*(w-28)/6+rnd(-5,5);
+      g.strokeStyle='rgba(90,110,50,.95)'; g.lineWidth=2.4;
+      g.beginPath(); g.moveTo(x,h); g.quadraticCurveTo(x+rnd(-8,8),h*.55,x+rnd(-12,12),h*.34); g.stroke();
+      for(let i=0;i<130;i++){ // fluffy white plume
+        const py=h*.34-Math.random()*h*.3, spread=(py/h)*34+4;
+        g.strokeStyle=`rgba(250,246,235,${rnd(.35,.9)})`; g.lineWidth=1.3;
+        g.beginPath(); g.moveTo(x,py); g.lineTo(x+rnd(-spread,spread),py-rnd(4,16)); g.stroke();
+      }
+    }
+  });
+}
+
+/* PBR materials (map + roughnessMap + bumpMap) */
+const woodMat   = new THREE.MeshStandardMaterial({map:woodTex, roughnessMap:woodRough, bumpMap:woodRough, bumpScale:.6, roughness:1, metalness:0});
+const darkWood  = new THREE.MeshStandardMaterial({map:woodTex, color:0x9a7a55, roughnessMap:woodRough, bumpMap:woodRough, bumpScale:.5, roughness:1});
+const thatchMat = new THREE.MeshStandardMaterial({map:thatchTex, roughnessMap:woodRough, bumpMap:thatchTex, bumpScale:.8, roughness:1});
+const tinMat    = new THREE.MeshStandardMaterial({map:tinTex, roughnessMap:woodRough, bumpMap:tinTex, bumpScale:.25, roughness:.62, metalness:.55});
+const wallMat   = new THREE.MeshStandardMaterial({map:canvasTex(256,256,woodDraw('#a87f4e','#6b4a26'),2,1), roughness:.95});
+const grassMat  = new THREE.MeshStandardMaterial({map:grassTex, roughnessMap:woodRough, roughness:1});
+const mudMat    = new THREE.MeshStandardMaterial({map:mudTex, roughness:.72});
+
+/* ============ Water: Gerstner waves + reflection/specular ============ */
+const RIVER_LEN = 980, GOAL_Z = -900;
+const waterUniforms = {
+  uTime:{value:0}, sunDir:{value:SUN_DIR},
+  camPos:{value:camera.position},
+  deep:{value:new THREE.Color(0x14424a)},
+  skyCol:{value:new THREE.Color(0xf59a52)},
+  sunCol:{value:new THREE.Color(0xffc37a)}
+};
+const water = new THREE.Mesh(
+  new THREE.PlaneGeometry(46, RIVER_LEN+220, 110, 240),
+  new THREE.ShaderMaterial({
+    uniforms: waterUniforms, transparent:false,
+    vertexShader:`
+      uniform float uTime; varying vec3 vWorld; varying vec3 vNormal;
+      // Gerstner wave: returns displaced position, accumulates normal
+      vec3 gerstner(vec2 dir, float steep, float len, vec3 p, inout vec3 tang, inout vec3 binorm){
+        float k = 6.28318/len; float c = sqrt(9.8/k);
+        vec2 d = normalize(dir); float f = k*(dot(d,p.xz) - c*uTime);
+        float a = steep/k;
+        tang += vec3(-d.x*d.x*steep*sin(f), d.x*steep*cos(f), -d.x*d.y*steep*sin(f));
+        binorm += vec3(-d.x*d.y*steep*sin(f), d.y*steep*cos(f), -d.y*d.y*steep*sin(f));
+        return vec3(d.x*a*cos(f), a*sin(f), d.y*a*cos(f));
+      }
+      void main(){
+        vec4 wp = modelMatrix * vec4(position,1.0);
+        vec3 p = wp.xyz; vec3 tang = vec3(1,0,0); vec3 binorm = vec3(0,0,1);
+        p += gerstner(vec2(1.0,0.35), 0.055, 15.0, p, tang, binorm);
+        p += gerstner(vec2(-0.6,1.0), 0.045, 8.0,  p, tang, binorm);
+        p += gerstner(vec2(0.8,-0.7), 0.035, 4.2,  p, tang, binorm);
+        p += gerstner(vec2(-1.0,-0.2),0.022, 2.1,  p, tang, binorm);
+        vNormal = normalize(cross(binorm, tang));
+        vWorld = p;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p,1.0);
+      }`,
+    fragmentShader:`
+      uniform float uTime; uniform vec3 sunDir; uniform vec3 camPos;
+      uniform vec3 deep; uniform vec3 skyCol; uniform vec3 sunCol;
+      varying vec3 vWorld; varying vec3 vNormal;
+      float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+      void main(){
+        vec3 N = normalize(vNormal);
+        // fine ripple detail normal
+        float r1 = sin(vWorld.x*3.1 + uTime*1.7) * sin(vWorld.z*2.6 - uTime*1.3);
+        float r2 = sin(vWorld.x*7.3 - uTime*2.2) * sin(vWorld.z*6.1 + uTime*1.9);
+        N = normalize(N + vec3(r1*0.045 + r2*0.025, 0.0, r2*0.04));
+        vec3 V = normalize(camPos - vWorld);
+        float fres = pow(1.0 - max(dot(N,V),0.0), 3.0);
+        fres = mix(0.06, 1.0, fres);
+        vec3 col = mix(deep, skyCol, fres*0.82);            // sky reflection
+        vec3 H = normalize(V + sunDir);
+        float spec = pow(max(dot(N,H),0.0), 240.0);
+        float glint = pow(max(dot(N,H),0.0), 36.0);
+        col += sunCol * (spec*2.6 + glint*0.35);            // sun glitter path
+        float sparkle = step(0.997, hash(floor(vWorld.xz*7.0)+floor(uTime*3.0)));
+        col += vec3(1.0,0.85,0.6)*sparkle*0.5;
+        float fogF = 1.0 - exp(-0.0038*0.0038*dot(camPos-vWorld,camPos-vWorld)*220.0);
+        col = mix(col, vec3(0.91,0.65,0.42), clamp(fogF,0.0,0.85));
+        gl_FragColor = vec4(col, 1.0);
+      }`
+  })
+);
+water.rotation.x = -Math.PI/2;
+water.position.set(0, 0, -RIVER_LEN/2 + 60);
+scene.add(water);
+
+/* JS mirror of wave height for boat bobbing (same Gerstner params, height only) */
+function waveHeight(x, z, t){
+  const waves=[[1,.35,.055,15],[-.6,1,.045,8],[.8,-.7,.035,4.2],[-1,-.2,.022,2.1]];
+  let y=0;
+  for(const [dx,dz,steep,len] of waves){
+    const k=6.28318/len, c=Math.sqrt(9.8/k), m=Math.hypot(dx,dz);
+    y += (steep/k)*Math.sin(k*((dx/m)*x+(dz/m)*z - c*t));
+  }
+  return y;
+}
+
+/* ============ Banks ============ */
+for(const side of [-1,1]){
+  const mud = new THREE.Mesh(new THREE.PlaneGeometry(9, RIVER_LEN+220), mudMat);
+  mud.rotation.x=-Math.PI/2; mud.rotation.z=side*0.10;
+  mud.position.set(side*26.5, 0.55, -RIVER_LEN/2+60); mud.receiveShadow=true; scene.add(mud);
+
+  const grass = new THREE.Mesh(new THREE.PlaneGeometry(190, RIVER_LEN+260, 24, 60), grassMat);
+  const pos = grass.geometry.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i), y=pos.getY(i);
+    pos.setZ(i, Math.max(0,(Math.abs(x)-6))*0.055 + Math.sin(y*0.02+side)*0.7 + Math.random()*0.35);
+  }
+  grass.geometry.computeVertexNormals();
+  grass.rotation.x=-Math.PI/2;
+  grass.position.set(side*(23+95), 1.15, -RIVER_LEN/2+60);
+  grass.receiveShadow=true; scene.add(grass);
+}
+function bankHeight(x){ const d=Math.abs(x); return d<23?0:1.15+Math.max(0,d-29)*0.055; }
+
+/* ============ Procedural instancing: trees, kashful ============ */
+const dummy = new THREE.Object3D();
+const treeSpots=[];
+for(let i=0;i<330;i++){
+  const side=Math.random()<.5?-1:1;
+  const x=side*rnd(27,105), z=rnd(70,-RIVER_LEN-40);
+  treeSpots.push({x,z,side,palm:Math.random()<.55,s:rnd(.8,1.55),rot:rnd(0,6.28)});
+}
+const palms=treeSpots.filter(t=>t.palm), leafy=treeSpots.filter(t=>!t.palm);
+
+/* palm trunks (instanced, slightly leaning) */
+const trunkGeo=new THREE.CylinderGeometry(0.16,0.30,7.5,7); trunkGeo.translate(0,3.75,0);
+const trunkMat=new THREE.MeshStandardMaterial({map:woodTex,color:0xb59a78,roughness:1,bumpMap:woodRough,bumpScale:.7});
+const palmTrunks=new THREE.InstancedMesh(trunkGeo,trunkMat,palms.length);
+palms.forEach((t,i)=>{
+  dummy.position.set(t.x,bankHeight(t.x)-0.2,t.z);
+  dummy.rotation.set(rnd(-.09,.09),t.rot,rnd(-.13,.13)+(t.side*-0.05));
+  dummy.scale.setScalar(t.s); dummy.updateMatrix();
+  palmTrunks.setMatrixAt(i,dummy.matrix);
+  t.topY=bankHeight(t.x)-0.2+7.5*t.s;
+});
+palmTrunks.castShadow=true; scene.add(palmTrunks);
+
+/* palm fronds (instanced alpha planes) */
+const frondGeo=new THREE.PlaneGeometry(4.6,2.0); frondGeo.translate(2.1,0,0);
+const frondMat=new THREE.MeshStandardMaterial({map:leafTexture(),alphaTest:.32,side:THREE.DoubleSide,roughness:.95});
+const FRONDS=8;
+const fronds=new THREE.InstancedMesh(frondGeo,frondMat,palms.length*FRONDS);
+let fi=0;
+for(const t of palms) for(let f=0;f<FRONDS;f++){
+  dummy.position.set(t.x,t.topY,t.z);
+  dummy.rotation.set(0,(f/FRONDS)*Math.PI*2+t.rot,rnd(-.62,-.28),'YXZ');
+  dummy.scale.setScalar(t.s*rnd(.85,1.15)); dummy.updateMatrix();
+  fronds.setMatrixAt(fi++,dummy.matrix);
+}
+fronds.castShadow=true; scene.add(fronds);
+
+/* leafy trees: trunks + foliage blobs (instanced) */
+const leafTrunks=new THREE.InstancedMesh(trunkGeo,trunkMat,leafy.length);
+const foliageGeo=new THREE.IcosahedronGeometry(2.5,1);
+{ const p=foliageGeo.attributes.position;
+  for(let i=0;i<p.count;i++){ const s=rnd(.82,1.18); p.setXYZ(i,p.getX(i)*s,p.getY(i)*s*.82,p.getZ(i)*s); }
+  foliageGeo.computeVertexNormals(); }
+const foliageMat=new THREE.MeshStandardMaterial({color:0x46682a,roughness:1,flatShading:true});
+const foliage=new THREE.InstancedMesh(foliageGeo,foliageMat,leafy.length*3);
+const colTmp=new THREE.Color();
+leafy.forEach((t,i)=>{
+  const gy=bankHeight(t.x)-0.2;
+  dummy.position.set(t.x,gy,t.z); dummy.rotation.set(0,t.rot,rnd(-.06,.06));
+  dummy.scale.set(t.s*1.5,t.s*.85,t.s*1.5); dummy.updateMatrix();
+  leafTrunks.setMatrixAt(i,dummy.matrix);
+  for(let b=0;b<3;b++){
+    dummy.position.set(t.x+rnd(-1.6,1.6)*t.s, gy+(6.2+b*1.25)*t.s*.85, t.z+rnd(-1.6,1.6)*t.s);
+    dummy.rotation.set(rnd(0,3),rnd(0,3),0);
+    dummy.scale.setScalar(t.s*rnd(.75,1.25)); dummy.updateMatrix();
+    foliage.setMatrixAt(i*3+b,dummy.matrix);
+    foliage.setColorAt(i*3+b,colTmp.setHSL(rnd(.24,.31),rnd(.42,.6),rnd(.2,.32)));
+  }
+});
+leafTrunks.castShadow=true; foliage.castShadow=true;
+scene.add(leafTrunks,foliage);
+
+/* kashful (কাশফুল) along both banks — instanced crossed planes */
+const kashGeo=new THREE.PlaneGeometry(2.4,2.6); kashGeo.translate(0,1.3,0);
+const kashMat=new THREE.MeshStandardMaterial({map:kashTexture(),alphaTest:.14,side:THREE.DoubleSide,roughness:1});
+const KASH=900;
+const kash=new THREE.InstancedMesh(kashGeo,kashMat,KASH);
+for(let i=0;i<KASH;i++){
+  const side=Math.random()<.5?-1:1;
+  const x=side*rnd(22.6,29.5), z=rnd(65,-RIVER_LEN-30);
+  dummy.position.set(x,Math.max(0.15,bankHeight(x)-.55),z);
+  dummy.rotation.set(rnd(-.06,.06),rnd(0,Math.PI),rnd(-.06,.06));
+  dummy.scale.setScalar(rnd(.75,1.5)); dummy.updateMatrix();
+  kash.setMatrixAt(i,dummy.matrix);
+}
+scene.add(kash);
+
+/* ============ Village houses (procedural, both banks) ============ */
+const houseWallGeo=new THREE.BoxGeometry(5,2.9,4);
+const roofGeo=new THREE.CylinderGeometry(0.01,3.6,2.1,4,1); roofGeo.rotateY(Math.PI/4); roofGeo.scale(1.12,1,.88);
+const postGeo=new THREE.CylinderGeometry(.09,.09,1.4,6);
+const winMat=new THREE.MeshStandardMaterial({color:0xffc46b,emissive:0xff9a2e,emissiveIntensity:1.6});
+const winGeo=new THREE.PlaneGeometry(.72,.85);
+function makeHouse(x,z,rotY){
+  const g=new THREE.Group();
+  const gy=bankHeight(x);
+  const walls=new THREE.Mesh(houseWallGeo,wallMat);
+  walls.position.y=2.15; walls.castShadow=walls.receiveShadow=true; g.add(walls);
+  const roof=new THREE.Mesh(roofGeo,Math.random()<.55?thatchMat:tinMat);
+  roof.position.y=4.62; roof.castShadow=true; g.add(roof);
+  for(const [px,pz] of [[-2.2,-1.7],[2.2,-1.7],[-2.2,1.7],[2.2,1.7]]){
+    const post=new THREE.Mesh(postGeo,darkWood); post.position.set(px,.7,pz); g.add(post);
+  }
+  for(let wI=0;wI<2;wI++){
+    const win=new THREE.Mesh(winGeo,winMat);
+    win.position.set(-1.3+wI*2.6,2.25,2.02); g.add(win);
+  }
+  const door=new THREE.Mesh(new THREE.PlaneGeometry(.95,1.95),
+    new THREE.MeshStandardMaterial({color:0x4a2c14,roughness:.9}));
+  door.position.set(0,1.68,2.02); g.add(door);
+  g.position.set(x,gy,z); g.rotation.y=rotY;
+  const s=rnd(.85,1.3); g.scale.setScalar(s);
+  scene.add(g);
+}
+for(let i=0;i<30;i++){
+  const side=i%2?1:-1;
+  const x=side*rnd(34,58), z=-30-i*32+rnd(-11,11);
+  makeHouse(x,z, side<0? Math.PI/2+rnd(-.35,.35) : -Math.PI/2+rnd(-.35,.35));
+}
+
+/* ============ Volumetric light feel: sun sprite, shafts, dust ============ */
+function glowTexture(){
+  return canvasTex(256,256,(g,w,h)=>{
+    const gr=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);
+    gr.addColorStop(0,'rgba(255,225,170,1)'); gr.addColorStop(.25,'rgba(255,180,90,.55)');
+    gr.addColorStop(1,'rgba(255,150,60,0)');
+    g.fillStyle=gr; g.fillRect(0,0,w,h);
+  });
+}
+const sunSprite=new THREE.Sprite(new THREE.SpriteMaterial({
+  map:glowTexture(),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:.95,fog:false}));
+sunSprite.scale.setScalar(230); scene.add(sunSprite);
+
+const shaftMat=new THREE.MeshBasicMaterial({color:0xffbe78,transparent:true,opacity:.055,
+  blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+const shafts=new THREE.Group();
+for(let i=0;i<26;i++){
+  const shaft=new THREE.Mesh(new THREE.PlaneGeometry(rnd(2.5,6),rnd(26,46)),shaftMat);
+  const side=Math.random()<.5?-1:1;
+  shaft.position.set(side*rnd(14,34),rnd(7,13),rnd(30,-RIVER_LEN));
+  shaft.rotation.set(.5,rnd(0,3),.62);
+  shafts.add(shaft);
+}
+scene.add(shafts);
+
+const dustGeo=new THREE.BufferGeometry();
+{ const n=420, arr=new Float32Array(n*3);
+  for(let i=0;i<n;i++){ arr[i*3]=rnd(-30,30); arr[i*3+1]=rnd(.4,9); arr[i*3+2]=rnd(40,-RIVER_LEN); }
+  dustGeo.setAttribute('position',new THREE.BufferAttribute(arr,3)); }
+const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({
+  color:0xffd9a0,size:.14,transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false}));
+scene.add(dust);
+
+/* birds */
+const birds=[];
+const birdMat=new THREE.MeshBasicMaterial({color:0x2a1c12,side:THREE.DoubleSide});
+for(let i=0;i<14;i++){
+  const b=new THREE.Group();
+  const wingGeo=new THREE.PlaneGeometry(1.15,.34); wingGeo.translate(.57,0,0);
+  const wl=new THREE.Mesh(wingGeo,birdMat), wr=new THREE.Mesh(wingGeo,birdMat);
+  wr.rotation.y=Math.PI; b.add(wl,wr);
+  b.userData={wl,wr,phase:rnd(0,6),speed:rnd(2.2,4.2),radius:rnd(24,70),h:rnd(16,34),cz:rnd(-60,-760),a:rnd(0,6)};
+  scene.add(b); birds.push(b);
+}
+
+/* ============ The nouka + hooded boatman ============ */
+const boat=new THREE.Group(); scene.add(boat);
+{
+  // hull: tapered shape extruded, then planked deck
+  const hullShape=new THREE.Shape();
+  hullShape.moveTo(0,-3.4);
+  hullShape.quadraticCurveTo(1.05,-2.2,1.02,0);
+  hullShape.quadraticCurveTo(1.0,2.2,0,3.55);
+  hullShape.quadraticCurveTo(-1.0,2.2,-1.02,0);
+  hullShape.quadraticCurveTo(-1.05,-2.2,0,-3.4);
+  const hullGeo=new THREE.ExtrudeGeometry(hullShape,{depth:.85,bevelEnabled:true,bevelThickness:.34,bevelSize:.3,bevelSegments:3,steps:1});
+  hullGeo.rotateX(Math.PI/2);
+  const hull=new THREE.Mesh(hullGeo,woodMat);
+  hull.position.y=.45; hull.castShadow=hull.receiveShadow=true; boat.add(hull);
+
+  const deck=new THREE.Mesh(new THREE.BoxGeometry(1.55,.09,5.6),darkWood);
+  deck.position.y=.82; deck.receiveShadow=true; boat.add(deck);
+  for(const zz of [-1.7,0.4,2.0]){
+    const seat=new THREE.Mesh(new THREE.BoxGeometry(1.5,.09,.5),woodMat);
+    seat.position.set(0,.98,zz); seat.castShadow=true; boat.add(seat);
+  }
+  // curved bamboo canopy (ছই)
+  const canopyGeo=new THREE.CylinderGeometry(1.12,1.12,2.7,18,1,true,0,Math.PI);
+  canopyGeo.rotateZ(Math.PI/2);   // half-shell becomes an arch, axis along X
+  canopyGeo.rotateY(Math.PI/2);   // axis along Z (boat length), arch stays on top
+  const canopy=new THREE.Mesh(canopyGeo,new THREE.MeshStandardMaterial({
+    map:thatchTex,side:THREE.DoubleSide,roughness:1,bumpMap:thatchTex,bumpScale:.5}));
+  canopy.position.set(0,.86,0.95); canopy.castShadow=true; boat.add(canopy);
+  for(const zz of [-.35,2.25]){
+    const rim=new THREE.Mesh(new THREE.TorusGeometry(1.12,.045,8,22,Math.PI),darkWood);
+    rim.position.set(0,.86,zz); boat.add(rim);
+  }
+  // lantern at bow
+  const lamp=new THREE.Mesh(new THREE.SphereGeometry(.14,12,10),
+    new THREE.MeshStandardMaterial({color:0xffd9a0,emissive:0xffa63e,emissiveIntensity:2.4}));
+  lamp.position.set(0,1.35,-3.15); boat.add(lamp);
+  const lampLight=new THREE.PointLight(0xffa63e,14,13,1.8);
+  lampLight.position.copy(lamp.position); boat.add(lampLight);
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,.8,6),darkWood);
+  pole.position.set(0,.95,-3.15); boat.add(pole);
+}
+
+/* boatman: hood, torso, animated arms + oar */
+const boatman=new THREE.Group(); boatman.position.set(0,.98,2.35); boat.add(boatman);
+let armL,armR,oarPivot,torso;
+{
+  const cloth=new THREE.MeshStandardMaterial({color:0x23252b,roughness:.92});
+  const skin=new THREE.MeshStandardMaterial({color:0x8a5a3b,roughness:.75});
+  torso=new THREE.Mesh(new THREE.CapsuleGeometry(.30,.52,6,12),cloth);
+  torso.position.y=.62; torso.castShadow=true; boatman.add(torso);
+  const legs=new THREE.Mesh(new THREE.CapsuleGeometry(.26,.5,6,10),
+    new THREE.MeshStandardMaterial({color:0x3a3f4a,roughness:.95}));
+  legs.rotation.x=Math.PI/2.25; legs.position.set(0,.16,-.42); boatman.add(legs);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.215,18,14),skin);
+  head.position.y=1.28; head.castShadow=true; boatman.add(head);
+  const hood=new THREE.Mesh(new THREE.ConeGeometry(.34,.72,16,1,true),
+    new THREE.MeshStandardMaterial({color:0x1b1d22,roughness:.95,side:THREE.DoubleSide}));
+  hood.position.set(0,1.38,.07); hood.rotation.x=.22; hood.castShadow=true; boatman.add(hood);
+  const gamchha=new THREE.Mesh(new THREE.TorusGeometry(.24,.07,8,18),
+    new THREE.MeshStandardMaterial({color:0xb03a2e,roughness:.9}));
+  gamchha.rotation.x=Math.PI/2.3; gamchha.position.y=1.06; boatman.add(gamchha);
+
+  function makeArm(side){
+    const pivot=new THREE.Group(); pivot.position.set(side*.30,1.02,0);
+    const upper=new THREE.Mesh(new THREE.CapsuleGeometry(.095,.42,5,10),cloth);
+    upper.position.y=-.27; upper.castShadow=true; pivot.add(upper);
+    const hand=new THREE.Mesh(new THREE.SphereGeometry(.095,10,8),skin);
+    hand.position.y=-.58; pivot.add(hand);
+    boatman.add(pivot); return pivot;
+  }
+  armL=makeArm(-1); armR=makeArm(1);
+
+  oarPivot=new THREE.Group(); oarPivot.position.set(.55,.75,.15); boat.add(oarPivot);
+  oarPivot.position.z=2.5;
+  const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.045,.05,4.6,8),darkWood);
+  shaft.rotation.z=Math.PI/2.55; shaft.position.set(1.15,-.55,0); shaft.castShadow=true; oarPivot.add(shaft);
+  const blade=new THREE.Mesh(new THREE.BoxGeometry(.09,1.05,.34),woodMat);
+  blade.position.set(2.32,-1.62,0); blade.rotation.z=.42; oarPivot.add(blade);
+}
+
+/* distant sail boats */
+function sailBoat(x,z,s){
+  const g=new THREE.Group();
+  const hull=new THREE.Mesh(new THREE.CylinderGeometry(.7,1.5,6.5,8),darkWood);
+  hull.rotation.x=Math.PI/2; hull.scale.set(.62,.5,1); hull.position.y=.35; g.add(hull);
+  const mast=new THREE.Mesh(new THREE.CylinderGeometry(.05,.06,5.4,6),darkWood);
+  mast.position.y=2.9; g.add(mast);
+  const sailShape=new THREE.Shape();
+  sailShape.moveTo(0,0); sailShape.lineTo(0,4.6); sailShape.quadraticCurveTo(1.9,2.2,2.5,.25); sailShape.lineTo(0,0);
+  const sail=new THREE.Mesh(new THREE.ShapeGeometry(sailShape),
+    new THREE.MeshStandardMaterial({color:0xe8dcc4,side:THREE.DoubleSide,roughness:.9}));
+  sail.position.set(.06,.55,0); sail.castShadow=true; g.add(sail);
+  g.position.set(x,0,z); g.scale.setScalar(s); g.rotation.y=rnd(-.4,.4);
+  scene.add(g); return g;
+}
+const sailBoats=[sailBoat(-13,-210,1),sailBoat(14,-470,1.15),sailBoat(-15,-720,.95),sailBoat(12,-90,.8)];
+
+/* ============ Checkpoints + ghat (goal) ============ */
+const checkpoints=[];
+const buoyMat=new THREE.MeshStandardMaterial({color:0xe86a17,roughness:.5,emissive:0x7a2e00,emissiveIntensity:.55});
+for(let i=0;i<5;i++){
+  const z=-160-i*160, x=(i%2? -7.5:7.5);
+  const buoy=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.ConeGeometry(.75,1.7,14),buoyMat);
+  body.position.y=.55; body.castShadow=true; buoy.add(body);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.65,.07,8,36),
+    new THREE.MeshBasicMaterial({color:0xffb347,transparent:true,opacity:.85}));
+  ring.rotation.x=Math.PI/2; ring.position.y=.22; buoy.add(ring);
+  const light=new THREE.PointLight(0xff8c2e,9,11,1.9); light.position.y=1.6; buoy.add(light);
+  buoy.position.set(x,0,z); scene.add(buoy);
+  checkpoints.push({buoy,ring,x,z,done:false});
+}
+
+const ghat=new THREE.Group(); ghat.position.set(0,0,GOAL_Z); scene.add(ghat);
+{
+  for(let s=0;s<6;s++){
+    const step=new THREE.Mesh(new THREE.BoxGeometry(15,.42,1.15),
+      new THREE.MeshStandardMaterial({color:0x8d8578,roughness:.95}));
+    step.position.set(0,.2+s*.42,-4-s*1.05); step.receiveShadow=step.castShadow=true; ghat.add(step);
+  }
+  for(const px of [-7,7]){
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(.22,.26,7.5,10),woodMat);
+    post.position.set(px,3.4,-2); post.castShadow=true; ghat.add(post);
+    const lamp=new THREE.Mesh(new THREE.SphereGeometry(.34,14,12),
+      new THREE.MeshStandardMaterial({color:0xffe0ae,emissive:0xffa63e,emissiveIntensity:2.6}));
+    lamp.position.set(px,7.35,-2); ghat.add(lamp);
+    const pl=new THREE.PointLight(0xffa63e,26,26,1.8); pl.position.copy(lamp.position); ghat.add(pl);
+  }
+  const bannerTex=canvasTex(1024,160,(g,w,h)=>{
+    g.fillStyle='#7c2d12'; g.fillRect(0,0,w,h);
+    g.strokeStyle='#ffcf87'; g.lineWidth=7; g.strokeRect(12,12,w-24,h-24);
+    g.fillStyle='#ffe9c4'; g.font='bold 74px system-ui, sans-serif';
+    g.textAlign='center'; g.textBaseline='middle';
+    g.fillText('⚓ ঘাট  •  GHAT ⚓', w/2, h/2+4);
+  });
+  const banner=new THREE.Mesh(new THREE.PlaneGeometry(13.4,2.1),
+    new THREE.MeshStandardMaterial({map:bannerTex,side:THREE.DoubleSide,roughness:.85}));
+  banner.position.set(0,5.9,-2); ghat.add(banner);
+  makeHouse(-30,GOAL_Z-16,Math.PI/2); makeHouse(31,GOAL_Z-20,-Math.PI/2);
+}
+
+/* ============ Ambient audio (WebAudio, no external files) ============ */
+let audioCtx=null, masterGain=null, soundOn=true, birdTimer=0;
+function initAudio(){
+  if(audioCtx) { audioCtx.resume(); return; }
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  masterGain=audioCtx.createGain(); masterGain.gain.value=soundOn?0.85:0;
+  masterGain.connect(audioCtx.destination);
+  // water: looping filtered noise with slow swell
+  const len=audioCtx.sampleRate*3, buf=audioCtx.createBuffer(1,len,audioCtx.sampleRate);
+  const d=buf.getChannelData(0); let last=0;
+  for(let i=0;i<len;i++){ const white=Math.random()*2-1; last=(last+0.035*white)/1.035; d[i]=last*3.1; }
+  const src=audioCtx.createBufferSource(); src.buffer=buf; src.loop=true;
+  const filt=audioCtx.createBiquadFilter(); filt.type='lowpass'; filt.frequency.value=640;
+  const waterGain=audioCtx.createGain(); waterGain.gain.value=.16;
+  const lfo=audioCtx.createOscillator(); lfo.frequency.value=.13;
+  const lfoGain=audioCtx.createGain(); lfoGain.gain.value=.055;
+  lfo.connect(lfoGain); lfoGain.connect(waterGain.gain);
+  src.connect(filt); filt.connect(waterGain); waterGain.connect(masterGain);
+  src.start(); lfo.start();
+}
+function chirp(){
+  if(!audioCtx||!soundOn) return;
+  const t=audioCtx.currentTime, osc=audioCtx.createOscillator(), g=audioCtx.createGain();
+  const f0=rnd(2400,3900);
+  osc.type='sine';
+  osc.frequency.setValueAtTime(f0,t);
+  osc.frequency.exponentialRampToValueAtTime(f0*rnd(1.15,1.45),t+.09);
+  osc.frequency.exponentialRampToValueAtTime(f0*.92,t+.19);
+  g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(.045,t+.03);
+  g.gain.exponentialRampToValueAtTime(.0001,t+.24);
+  osc.connect(g); g.connect(masterGain); osc.start(t); osc.stop(t+.26);
+}
+function splash(strength){
+  if(!audioCtx||!soundOn) return;
+  const t=audioCtx.currentTime, len=audioCtx.sampleRate*.28;
+  const buf=audioCtx.createBuffer(1,len,audioCtx.sampleRate), d=buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,1.8);
+  const src=audioCtx.createBufferSource(); src.buffer=buf;
+  const filt=audioCtx.createBiquadFilter(); filt.type='bandpass'; filt.frequency.value=900; filt.Q.value=.7;
+  const g=audioCtx.createGain(); g.gain.value=Math.min(.22,.05+strength*.16);
+  src.connect(filt); filt.connect(g); g.connect(masterGain); src.start(t);
+}
+
+/* ============ Game state / input ============ */
+const state={playing:false,finished:false,speed:0,heading:0,time:0,cp:0,rowPhase:0,lastStroke:0};
+const keys={up:false,down:false,left:false,right:false};
+let lookYaw=0, lookPitch=0, dragging=false, lastPX=0, lastPY=0;
+
+const keyMap={KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',
+              KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right'};
+addEventListener('keydown',e=>{ const k=keyMap[e.code]; if(k){keys[k]=true; e.preventDefault();} });
+addEventListener('keyup',  e=>{ const k=keyMap[e.code]; if(k){keys[k]=false; e.preventDefault();} });
+
+document.querySelectorAll('#touch button').forEach(btn=>{
+  const k=btn.dataset.k;
+  const on=e=>{e.preventDefault(); keys[k]=true;};
+  const off=e=>{e.preventDefault(); keys[k]=false;};
+  btn.addEventListener('pointerdown',on);
+  btn.addEventListener('pointerup',off);
+  btn.addEventListener('pointerleave',off);
+  btn.addEventListener('pointercancel',off);
+});
+renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastPX=e.clientX;lastPY=e.clientY;});
+addEventListener('pointerup',()=>dragging=false);
+addEventListener('pointermove',e=>{
+  if(!dragging) return;
+  lookYaw   -= (e.clientX-lastPX)*0.0042;
+  lookPitch -= (e.clientY-lastPY)*0.0032;
+  lookYaw=THREE.MathUtils.clamp(lookYaw,-1.5,1.5);
+  lookPitch=THREE.MathUtils.clamp(lookPitch,-.32,.55);
+  lastPX=e.clientX; lastPY=e.clientY;
+});
+
+const $=id=>document.getElementById(id);
+let msgTimer=null;
+function showMsg(text){
+  $('msg').textContent=text; $('msg').style.opacity=1;
+  clearTimeout(msgTimer); msgTimer=setTimeout(()=>$('msg').style.opacity=0,2400);
+}
+function resetGame(){
+  boat.position.set(0,0,10); state.speed=0; state.heading=0; state.time=0;
+  state.cp=0; state.finished=false; lookYaw=0; lookPitch=0;
+  checkpoints.forEach(c=>{c.done=false; c.buoy.visible=true;});
+  $('winScreen').classList.add('hidden');
+}
+$('startBtn').onclick=()=>{ initAudio(); $('startScreen').classList.add('hidden');
+  state.playing=true; showMsg('🚣 বৈঠা বাও — ঘাটের দিকে যাও!'); };
+$('againBtn').onclick=()=>{ resetGame(); state.playing=true; initAudio(); };
+$('restartBtn').onclick=()=>{ resetGame(); state.playing=true;
+  $('startScreen').classList.add('hidden'); showMsg('↺ আবার শুরু'); };
+$('soundBtn').onclick=()=>{
+  soundOn=!soundOn;
+  $('soundBtn').textContent=soundOn?'🔊 Sound':'🔇 Muted';
+  if(masterGain) masterGain.gain.value=soundOn?0.85:0;
+  if(soundOn) initAudio();
+};
+const qualityLevels=[
+  {name:'✨ High', pr:Math.min(devicePixelRatio,1.75), shadow:2048, shafts:true},
+  {name:'⚖️ Medium', pr:1.25, shadow:1024, shafts:true},
+  {name:'🚀 Low', pr:1, shadow:0, shafts:false}
+];
+let qualityIdx=0;
+$('qualityBtn').onclick=()=>{
+  qualityIdx=(qualityIdx+1)%qualityLevels.length;
+  const q=qualityLevels[qualityIdx];
+  $('qualityBtn').textContent=q.name;
+  renderer.setPixelRatio(q.pr);
+  renderer.shadowMap.enabled=q.shadow>0;
+  sun.castShadow=q.shadow>0;
+  if(q.shadow>0 && sun.shadow.mapSize.x!==q.shadow){
+    sun.shadow.mapSize.set(q.shadow,q.shadow);
+    if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map=null; }
+  }
+  shafts.visible=q.shafts; dust.visible=q.shafts;
+  scene.traverse(o=>{ if(o.material) o.material.needsUpdate=true; });
+  showMsg('Quality: '+q.name.replace(/^\S+\s/,''));
+};
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+/* ============ Main loop ============ */
+const clock=new THREE.Clock();
+const camTarget=new THREE.Vector3(), camPos=new THREE.Vector3(0,6,24);
+resetGame();
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),0.05);
+  const t=clock.elapsedTime;
+  waterUniforms.uTime.value=t;
+
+  if(state.playing && !state.finished){
+    state.time+=dt;
+    const accel=keys.up?2.35:(keys.down?-1.55:0);
+    state.speed+=accel*dt;
+    state.speed-=state.speed*0.34*dt;                       // water drag
+    state.speed=THREE.MathUtils.clamp(state.speed,-2.4,7.6);
+    const turn=(keys.left?1:0)-(keys.right?1:0);
+    state.heading+=turn*dt*(0.34+Math.min(Math.abs(state.speed),6)*0.075)
+                   *(state.speed<-0.15?-1:1);
+    state.heading=THREE.MathUtils.clamp(state.heading,-1.05,1.05);
+
+    boat.position.x+=Math.sin(state.heading)*state.speed*dt;
+    boat.position.z-=Math.cos(state.heading)*state.speed*dt;
+    if(Math.abs(boat.position.x)>18.5){                     // bank collision: soft push back
+      boat.position.x=Math.sign(boat.position.x)*18.5;
+      state.heading*=.82; state.speed*=.94;
+    }
+    boat.position.z=Math.min(boat.position.z,26);
+
+    for(const c of checkpoints){
+      if(!c.done && Math.hypot(boat.position.x-c.x,boat.position.z-c.z)<4.6){
+        c.done=true; state.cp++;
+        showMsg(`🎯 চেকপয়েন্ট ${state.cp}/5 — Checkpoint ${state.cp}/5!`);
+        splash(1);
+      }
+    }
+    if(boat.position.z<=GOAL_Z+7){
+      state.finished=true; state.playing=false;
+      const mins=Math.floor(state.time/60), secs=Math.floor(state.time%60);
+      $('winStats').innerHTML=
+        `সময় / Time: <b>${mins}:${String(secs).padStart(2,'0')}</b> &nbsp;•&nbsp; `+
+        `চেকপয়েন্ট / Checkpoints: <b>${state.cp}/5</b>`+
+        (state.cp===5?'<br>🌟 সব চেকপয়েন্ট পেয়েছো — Perfect run!':'');
+      $('winScreen').classList.remove('hidden');
+    }
+  } else {
+    state.speed*=Math.pow(0.4,dt);
+    boat.position.x+=Math.sin(state.heading)*state.speed*dt;
+    boat.position.z-=Math.cos(state.heading)*state.speed*dt;
+  }
+
+  /* boat bobbing on the same Gerstner waves + rowing animation */
+  const rowing=state.playing&&keys.up;
+  state.rowPhase+=dt*(rowing?3.4:Math.max(.55,Math.abs(state.speed)*.55));
+  const stroke=Math.sin(state.rowPhase);
+  if(rowing && stroke>0.92 && t-state.lastStroke>0.9){ state.lastStroke=t; splash(Math.abs(state.speed)/7); }
+
+  const bx=boat.position.x, bz=boat.position.z;
+  boat.position.y=waveHeight(bx,bz,t)*0.85+0.06;
+  boat.rotation.y=state.heading;
+  boat.rotation.x=(waveHeight(bx,bz-3,t)-waveHeight(bx,bz+3,t))*0.10 + stroke*(rowing?0.022:0.006);
+  boat.rotation.z=(waveHeight(bx-2,bz,t)-waveHeight(bx+2,bz,t))*0.13
+                  - ((keys.left?1:0)-(keys.right?1:0))*Math.min(Math.abs(state.speed),6)*0.016;
+
+  torso.rotation.x=0.16+stroke*(rowing?0.30:0.10);
+  armR.rotation.x=-0.85+stroke*(rowing?0.75:0.28);
+  armR.rotation.z=-0.55;
+  armL.rotation.x=-0.55+stroke*(rowing?0.55:0.20);
+  armL.rotation.z=0.42;
+  oarPivot.rotation.x=stroke*(rowing?0.34:0.13);
+  oarPivot.rotation.y=stroke*0.10;
+
+  /* checkpoints / sail boats / birds / dust */
+  for(const c of checkpoints){
+    if(c.done){ c.buoy.visible=false; continue; }
+    c.buoy.position.y=waveHeight(c.x,c.z,t)*0.9;
+    c.buoy.rotation.z=Math.sin(t*1.4+c.z)*0.13;
+    const s=1+Math.sin(t*2.6+c.z)*0.16; c.ring.scale.set(s,s,1);
+  }
+  sailBoats.forEach((b,i)=>{
+    b.position.y=waveHeight(b.position.x,b.position.z,t)*0.8;
+    b.rotation.z=Math.sin(t*.7+i*2)*0.045;
+  });
+  for(const b of birds){
+    const u=b.userData; u.a+=dt*u.speed/u.radius*3.2;
+    b.position.set(Math.cos(u.a)*u.radius, u.h+Math.sin(t*.9+u.phase)*1.6, u.cz+Math.sin(u.a)*u.radius*.55);
+    b.rotation.y=-u.a;
+    const flap=Math.sin(t*9+u.phase)*0.75;
+    u.wl.rotation.z=flap; u.wr.rotation.z=-flap;
+  }
+  dust.position.y=Math.sin(t*0.35)*0.35;
+  birdTimer-=dt;
+  if(birdTimer<=0){ birdTimer=rnd(1.6,5.5); if(state.playing) chirp(); }
+
+  /* camera follow + drag look; sun/shadow/sprite track the boat */
+  const camYaw=state.heading+lookYaw;
+  camPos.set(
+    bx - Math.sin(camYaw)*13.5,
+    5.6 + lookPitch*9,
+    bz + Math.cos(camYaw)*13.5
+  );
+  camera.position.lerp(camPos,1-Math.pow(0.0018,dt));
+  camTarget.set(bx+Math.sin(state.heading)*9,1.7+lookPitch*4,bz-Math.cos(state.heading)*9);
+  camera.lookAt(camTarget);
+
+  sun.position.set(bx+SUN_DIR.x*180,SUN_DIR.y*180+30,bz+SUN_DIR.z*180);
+  sun.target.position.set(bx,0,bz);
+  sky.position.set(bx,0,bz);
+  sunSprite.position.set(bx+SUN_DIR.x*640,SUN_DIR.y*640+26,bz+SUN_DIR.z*640);
+
+  /* HUD */
+  $('speed').textContent=Math.abs(state.speed*3.6).toFixed(0);
+  const mm=Math.floor(state.time/60), ss=Math.floor(state.time%60);
+  $('time').textContent=`${mm}:${String(ss).padStart(2,'0')}`;
+  $('cp').textContent=`${state.cp}/5`;
+  const remain=Math.max(0,Math.round(bz-GOAL_Z));
+  $('dist').textContent=remain;
+  $('bar').style.width=`${THREE.MathUtils.clamp((10-bz)/(10-GOAL_Z)*100,0,100)}%`;
+
+  renderer.render(scene,camera);
+}
+animate();
+</script>
+</body>
+</html>
