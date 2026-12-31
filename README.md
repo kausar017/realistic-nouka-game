@@ -34,13 +34,25 @@ the way for a perfect run. HUD shows speed, time, checkpoints and distance.
 - **PBR textures** — procedural canvas-generated wood, thatch, rusty tin, grass
   and mud textures used as `map` + `roughnessMap` + `bumpMap` on
   `MeshStandardMaterial`.
-- **Volumetric light (feel)** — warm exponential fog, additive sun sprite,
-  angled light-shaft planes through the trees, floating dust particles.
-- **Water reflection** — custom water shader with Fresnel sky reflection and a
-  sun specular glitter path.
-- **Procedural instancing** — hundreds of palm trees, leafy trees and ~900
-  kashful (কাশফুল) clumps on both banks via `InstancedMesh`, plus procedurally
-  placed village houses with thatch/tin roofs and lit windows.
+- **Volumetric light (feel)** — warm exponential fog matched to the horizon,
+  additive sun sprite, faint light shafts at the banks, floating dust
+  particles, procedural cloud bands in the sky shader plus soft cloud planes,
+  and a CSS vignette + film-grain grade overlay.
+- **Water reflection** — custom water shader: multi-octave procedural ripple
+  normals (no chequered glitter), Fresnel reflection of a sunset sky gradient,
+  an elongated sun-glitter path with fine sparkle, darker deep water away from
+  the sun, foam lace at the banks and churn around the hull.
+- **Procedural instancing** — hundreds of palm trees (alpha-cutout fronds,
+  coconut clusters), leafy trees and ~1,500 kashful (কাশফুল) clumps on both
+  banks via `InstancedMesh`; vertex-coloured banks blend sand/mud/grass and
+  rise inland; procedurally placed village houses with varied walls,
+  thatch/rusty-tin roofs, verandas and framed lit windows.
+- **Boat detail** — planked hull with gunwale rim, ribs and upswept bow/stern,
+  woven-bamboo ছই canopy with bamboo strips, caged glowing lantern, foam wake
+  trail and oar/bow spray particles synced to the rowing stroke.
+- **Game feel** — responsive acceleration/steering, speed-sensitive camera
+  FOV, checkpoint chime + HUD flash, bank push-back collision, win screen
+  with time and checkpoint count, restart.
 - **Gerstner waves** — four Gerstner waves displace the water vertices in the
   shader; the same wave math runs on the CPU so the boat, buoys and sail boats
   bob on the actual waves.
